@@ -81,12 +81,21 @@ async function strava(path, s) {
   if (r.status === 429) throw Object.assign(new Error('Limite de consultas do Strava atingido. Tente em 15 minutos.'), { status: 429 });
   const j = await r.json().catch(() => ({}));
   if (r.status === 404) throw Object.assign(new Error('Atividade não encontrada no Strava.'), { status: 404 });
+  if (r.status === 403) {
+    // Desde 30/06/2026 o Strava exige assinatura do dono do app (nível Standard). Sem ela, o app fica
+    // "Inactive" e toda consulta volta 403 Forbidden.
+    console.error('strava 403', path.split('?')[0].replace(/\d+/g, ':id'), JSON.stringify(j).slice(0, 300));
+    const inactive = (j.errors || []).some(x => x && x.resource === 'Application' && /inactive/i.test(x.code || ''));
+    throw Object.assign(new Error(inactive
+      ? 'O Strava bloqueou o acesso do PacePro (app inativo no Strava). Os dados do Strava voltam quando o acesso for reativado. Enquanto isso, marque o treino sem dados.'
+      : 'O Strava recusou o acesso a esse treino. Tente de novo mais tarde ou marque o treino sem dados.'), { status: 403, inactive });
+  }
   if (!r.ok) throw Object.assign(new Error(j.message || 'Erro no Strava'), { status: r.status === 401 ? 401 : 502 });
   return j;
 }
 
 function fail(res, e) {
-  const status = [400, 401, 404, 409, 413, 429, 502].includes(e.status) ? e.status : 500;
+  const status = [400, 401, 403, 404, 409, 413, 429, 502].includes(e.status) ? e.status : 500;
   res.status(status).json({ error: e.message || 'Erro inesperado' });
 }
 

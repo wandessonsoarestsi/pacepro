@@ -870,8 +870,15 @@
     } catch (e) {
       busy = false;
       if (e.status === 401) { strava.connected = false; say('A conexão com o Strava expirou. Conecte de novo em Ajustes.', 'bad'); }
-      else say(esc(e.message), 'bad');
+      else failBox(day, again, e.message);
     }
+  }
+  // Erro ao falar com o Strava: mostra o motivo e deixa tentar de novo ou concluir sem os dados.
+  function failBox(day, again, msg) {
+    const a = $('finishArea'); if (!a) return;
+    a.innerHTML = `<p class="msg bad">${esc(msg)}</p><div class="row-actions"><button class="btn" id="retry" type="button">Tentar de novo</button><button class="btn ghost" id="noData" type="button">Marcar sem dados</button></div>`;
+    $('retry').onclick = () => finish(day, again);
+    $('noData').onclick = () => { done[day.date] = { ...(done[day.date] || {}), at: Date.now() }; persist(); renderAll(); };
   }
 
   // A análise do Strava sai do aparelho depois de 7 dias. Ao abrir de novo esse dia, analisa outra vez.
@@ -910,7 +917,7 @@
       persist();
       try { await syncRuns(true); } catch (e) {}
       busy = false; renderAll(); track('treino-analisado');
-    } catch (e) { busy = false; say(esc(e.message), 'bad'); }
+    } catch (e) { busy = false; failBox(day, false, e.message); }
   }
 
   function renderAnalysis(day) {
